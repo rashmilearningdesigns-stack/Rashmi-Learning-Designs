@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Lost Signal of Arya: Journey Home</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Chewy&family=Roboto:wght@400;500&display=swap');
+
+        body {
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0;
+            font-family: 'Roboto', sans-serif;
+            overflow: hidden; /* Prevent scrolling on mobile while playing */
+            touch-action: none;
+        }
+
+        .hud-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+        
+        .cartoon-font {
+            font-family: 'Chewy', cursive;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #canvas-wrapper {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+            background-color: #1e293b;
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            box-shadow: 0 4px 0 #92400e;
+            transition: all 0.1s;
+            color: white;
+            text-shadow: 1px 1px 0 rgba(0,0,0,0.2);
+        }
+        .btn-primary:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #92400e;
+        }
+        
+        .char-card {
+            transition: all 0.2s;
+            cursor: pointer;
+            border-bottom: 4px solid #475569;
+        }
+        .char-card:hover {
+            transform: translateY(-5px);
+            border-color: #fbbf24;
+            box-shadow: 0 10px 15px -3px rgba(251, 191, 36, 0.3);
+        }
+
+        .comic-bubble {
+            background: #fff;
+            color: #000;
+            border-radius: 10px;
+            padding: 15px;
+            position: relative;
+            box-shadow: 4px 4px 0px #000;
+            border: 2px solid #000;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    
+    <!-- Top HUD: Narrative & Instructions -->
+    <div class="bg-slate-800 border-b-4 border-slate-950 p-3 shadow-lg z-10">
+        <div class="max-w-4xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            
+            <!-- Character Avatar & Name -->
+            <div class="flex items-center gap-3 min-w-[120px]">
+                <div class="w-14 h-14 rounded-full bg-cyan-100 border-4 border-slate-900 flex items-center justify-center relative shadow-lg">
+                    <span id="hud-avatar" class="text-3xl">📡</span>
+                </div>
+                <div>
+                    <h1 class="text-amber-400 font-bold cartoon-font text-2xl tracking-wide leading-none">JOURNEY<br>HOME</h1>
+                </div>
+            </div>
+
+            <!-- Dialogue Box -->
+            <div class="flex-grow comic-bubble w-full relative min-h-[70px] flex items-center">
+                <p id="dialogue-text" class="text-sm md:text-lg font-bold font-sans"></p>
+            </div>
+
+            <!-- Level Indicator -->
+            <div class="text-right hidden md:block">
+                <p class="text-slate-400 text-xs uppercase font-bold">Progress</p>
+                <p id="level-indicator" class="text-3xl cartoon-font text-white">Start</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- The Canvas (Grid) -->
+    <div id="canvas-wrapper">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- Coordinate HUD Overlay -->
+        <div class="absolute top-2 left-2 bg-black/70 backdrop-blur rounded-lg px-3 py-2 text-sm font-mono text-yellow-300 select-none pointer-events-none border-2 border-white/20">
+            📍 <span id="cursor-x">0</span>, <span id="cursor-y">0</span>
+        </div>
+
+        <!-- Target HUD Overlay -->
+        <div id="target-hud" class="absolute top-2 right-2 bg-white/95 text-slate-900 rounded-lg p-3 text-xs md:text-sm font-bold shadow-xl max-w-[150px] border-2 border-slate-900 transform rotate-1">
+            <p class="border-b-2 border-slate-900 pb-1 mb-2 text-center cartoon-font text-lg text-amber-600">NEXT STEP</p>
+            <ul id="target-list" class="space-y-1 font-mono">
+                <!-- Targets injected here -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- Bottom Controls (Mobile mainly) -->
+    <div class="bg-slate-900 border-t border-slate-700 p-2 md:hidden flex justify-between items-center z-10">
+         <span class="text-xs text-slate-400 font-bold">Tap grid to plot path</span>
+         <span id="level-indicator-mobile" class="text-amber-400 font-bold cartoon-font text-xl">Lvl 1</span>
+    </div>
+
+</div>
+
+<!-- Character Selection Modal -->
+<div id="char-select-modal" class="fixed inset-0 bg-slate-900/95 z-50 flex items-center justify-center p-4">
+    <div class="max-w-2xl w-full text-center">
+        <h1 class="text-5xl cartoon-font text-amber-400 mb-2 drop-shadow-md">ARYA'S JOURNEY</h1>
+        <p class="text-slate-300 mb-8 text-xl font-bold">Choose your adventurer!</p>
+        
+        <div class="grid grid-cols-2 gap-6 mb-8 max-w-sm mx-auto">
+            <!-- Boy Option -->
+            <div onclick="selectCharacter('boy')" class="char-card bg-slate-800 rounded-xl p-6 flex flex-col items-center gap-4 hover:bg-slate-700">
+                <div class="text-7xl drop-shadow-lg">👦</div>
+                <div class="text-white font-bold tracking-wider cartoon-font text-2xl">BOY</div>
+            </div>
+            
+            <!-- Girl Option -->
+            <div onclick="selectCharacter('girl')" class="char-card bg-slate-800 rounded-xl p-6 flex flex-col items-center gap-4 hover:bg-slate-700">
+                <div class="text-7xl drop-shadow-lg">👧</div>
+                <div class="text-white font-bold tracking-wider cartoon-font text-2xl">GIRL</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Success Modal -->
+<div id="modal-overlay" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-800 border-4 border-amber-500 rounded-2xl p-6 max-w-md w-full text-center shadow-2xl relative overflow-hidden transform transition-all">
+        <div class="mb-4 text-6xl animate-bounce" id="modal-icon">🎉</div>
+        <h2 id="modal-title" class="text-3xl cartoon-font text-white mb-2 uppercase tracking-wide">Awesome!</h2>
+        <p id="modal-msg" class="text-slate-300 mb-6 font-medium text-lg">Path Completed.</p>
+        <button id="modal-btn" class="btn-primary w-full py-4 rounded-xl text-xl font-bold cartoon-font tracking-wider">
+            CONTINUE JOURNEY
+        </button>
+    </div>
+</div>
+
+<script>
+    /**
+     * Game Constants & Setup
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const dialogueEl = document.getElementById('dialogue-text');
+    const cursorXEl = document.getElementById('cursor-x');
+    const cursorYEl = document.getElementById('cursor-y');
+    const targetListEl = document.getElementById('target-list');
+    const modal = document.getElementById('modal-overlay');
+    const modalTitle = document.getElementById('modal-title');
+    const modalMsg = document.getElementById('modal-msg');
+    const modalBtn = document.getElementById('modal-btn');
+    const modalIcon = document.getElementById('modal-icon');
+    const levelInd = document.getElementById('level-indicator');
+    const levelIndMob = document.getElementById('level-indicator-mobile');
+    const charSelectModal = document.getElementById('char-select-modal');
+    const hudAvatar = document.getElementById('hud-avatar');
+
+    let width, height, centerX, centerY;
+    let gridSize = 30;
+    
+    // Game State
+    let currentLevelIdx = 0;
+    let plottedPoints = []; // {x, y, correct}
+    let mousePos = { x: 0, y: 0 };
+    let gridPos = { x: 0, y: 0 };
+    let playerAvatar = '👤'; 
+    let gameStarted = false;
+    
+    /**
+     * Level Configuration
+     */
+    const levels = [
+        {
+            title: "Task 1: Go Home",
+            intro: "I want to go home! The Base Camp is at (0,0). Can you click it?",
+            targets: [{x: 0, y: 0, found: false}],
+            theme: "normal",
+            color: "#3b82f6", // Blue
+            hint: "Find the house 🏠 at the center.",
+            icon: "🏠",
+            cursor: null // Use player avatar
+        },
+        {
+            title: "Task 2: Jungle Trek",
+            intro: "Arya is waiting at home. You need to guide her back from the deep jungle! \nStart at (-9, -9) and follow the path to Home.",
+            // Strict sequence: Deep Q3 -> Home
+            targets: [
+                {x: -9, y: -9, found: false},
+                {x: -7, y: -6, found: false},
+                {x: -4, y: -4, found: false},
+                {x: -2, y: -1, found: false},
+                {x: 0, y: 0, found: false}
+            ],
+            theme: "jungle",
+            color: "#22c55e", // Green
+            hint: "Start at the furthest point in Quadrant III (-9, -9)!",
+            icon: "🌲",
+            cursor: null
+        },
+        {
+            title: "Task 3: Friend's Call",
+            intro: "*Ring Ring!* 📱 Arya's friend is coming over! \nGuide the Friend from their house in Q1 (9, 9) all the way to Base Camp.",
+            // Strict sequence: Far Q1 -> Home
+            targets: [
+                {x: 9, y: 9, found: false},
+                {x: 6, y: 6, found: false},
+                {x: 4, y: 3, found: false},
+                {x: 2, y: 1, found: false},
+                {x: 0, y: 0, found: false}
+            ],
+            theme: "friend",
+            color: "#f97316", // Orange
+            hint: "Start at the Friend's house (9, 9) in the top-right!",
+            icon: "🧘",
+            cursor: "🧘‍♂️" // Playing as friend
+        },
+        {
+            title: "Task 4: The Lost Friend",
+            intro: "Another friend is trying to visit but is totally lost! \nStart at Q2 (-8, 6), go to Q1 where he gets lost, then back to Home.",
+            // Strict sequence: Q2 -> Q1 -> Home
+            targets: [
+                {x: -8, y: 6, found: false}, // Start Q2
+                {x: 3, y: 5, found: false},  // Lost in Q1
+                {x: -2, y: 2, found: false}, // Back towards center
+                {x: 0, y: 0, found: false}   // Home
+            ],
+            theme: "lost",
+            color: "#a855f7", // Purple
+            hint: "Start at (-8, 6) in the top-left (Quad II). Sequence matters!",
+            icon: "🏃",
+            cursor: "🏃" // Playing as lost friend
+        }
+    ];
+
+    /**
+     * Initialization & Resizing
+     */
+    function init() {
+        resize();
+        window.addEventListener('resize', resize);
+        
+        // Input Listeners
+        canvas.addEventListener('mousemove', handleInputMove);
+        canvas.addEventListener('mousedown', handleInputClick);
+        canvas.addEventListener('touchmove', handleInputMove, {passive: false});
+        canvas.addEventListener('touchstart', handleInputClick, {passive: false});
+
+        // UI Listeners
+        modalBtn.addEventListener('click', () => {
+            modal.classList.add('hidden');
+            if(currentLevelIdx < levels.length) {
+                loadLevel(currentLevelIdx);
+            } else {
+                // Reset Game
+                currentLevelIdx = 0;
+                loadLevel(0);
+            }
+        });
+
+        loop();
+    }
+
+    window.selectCharacter = function(type) {
+        if(type === 'boy') playerAvatar = '👦';
+        if(type === 'girl') playerAvatar = '👧';
+        hudAvatar.textContent = playerAvatar;
+        
+        charSelectModal.classList.add('hidden');
+        gameStarted = true;
+        loadLevel(0);
+    }
+
+    function resize() {
+        const wrapper = document.getElementById('canvas-wrapper');
+        width = wrapper.clientWidth;
+        height = wrapper.clientHeight;
+        canvas.width = width;
+        canvas.height = height;
+        
+        centerX = Math.floor(width / 2);
+        centerY = Math.floor(height / 2);
+        
+        // Adjust grid size to fit at least 24 units width (-12 to +12)
+        gridSize = Math.min(width, height) / 24;
+    }
+
+    function loadLevel(idx) {
+        plottedPoints = [];
+        const level = levels[idx];
+        level.targets.forEach(t => t.found = false);
+
+        updateDialogue(level.intro);
+        updateTargetHUD();
+        levelInd.textContent = level.title;
+        levelIndMob.textContent = `Lvl ${idx + 1}`;
+
+        // Specific Level Sounds
+        if (level.theme === "friend") {
+            playRingtone();
+        }
+    }
+
+    /**
+     * Core Math
+     */
+    function screenToGrid(sx, sy) {
+        const x = Math.round((sx - centerX) / gridSize);
+        const y = Math.round((centerY - sy) / gridSize);
+        return { x, y };
+    }
+
+    function gridToScreen(gx, gy) {
+        const x = centerX + (gx * gridSize);
+        const y = centerY - (gy * gridSize);
+        return { x, y };
+    }
+
+    /**
+     * Interaction
+     */
+    function handleInputMove(e) {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        mousePos.x = clientX - rect.left;
+        mousePos.y = clientY - rect.top;
+        gridPos = screenToGrid(mousePos.x, mousePos.y);
+        
+        cursorXEl.textContent = gridPos.x;
+        cursorYEl.textContent = gridPos.y;
+    }
+
+    function handleInputClick(e) {
+        e.preventDefault();
+        if(!gameStarted) return;
+        if(modal.classList.contains('hidden') === false) return; 
+        if(charSelectModal.classList.contains('hidden') === false) return;
+
+        checkPoint({ ...gridPos });
+    }
+
+    function checkPoint(p) {
+        const level = levels[currentLevelIdx];
+        
+        // STRICT ORDER LOGIC:
+        // Find the FIRST target that is NOT found yet.
+        const nextTarget = level.targets.find(t => !t.found);
+
+        if (!nextTarget) return; // Level likely done
+
+        // Check if the clicked point is the NEXT correct target
+        if (p.x === nextTarget.x && p.y === nextTarget.y) {
+            nextTarget.found = true;
+            plottedPoints.push({ x: p.x, y: p.y, correct: true });
+            playTone('success');
+            updateTargetHUD();
+            
+            // Check Completion
+            if (level.targets.every(t => t.found)) {
+                    setTimeout(() => completeLevel(), 500);
+            } else {
+                updateDialogue("Correct! Move to the next point in the path.");
+            }
+        } else {
+            // Check if they clicked a valid coordinate but OUT OF ORDER
+            const futureTarget = level.targets.find(t => t.x === p.x && t.y === p.y && !t.found);
+            
+            // Check if they clicked an already found point
+            const alreadyFound = level.targets.find(t => t.x === p.x && t.y === p.y && t.found);
+
+            if (alreadyFound) {
+                 // Do nothing or small sound
+            } else if (futureTarget) {
+                // Clicking ahead of sequence
+                playTone('error');
+                updateDialogue(`Sequence matters! You must go to (${nextTarget.x}, ${nextTarget.y}) first.`);
+                 // Visual feedback for wrong click
+                const alreadyPlotted = plottedPoints.find(pt => pt.x === p.x && pt.y === p.y);
+                if(!alreadyPlotted) plottedPoints.push({ x: p.x, y: p.y, correct: false });
+            } else {
+                // Completely wrong coordinate
+                const alreadyPlotted = plottedPoints.find(pt => pt.x === p.x && pt.y === p.y);
+                if(!alreadyPlotted) {
+                    plottedPoints.push({ x: p.x, y: p.y, correct: false });
+                    playTone('error');
+                    provideHint(p, nextTarget);
+                }
+            }
+        }
+    }
+
+    function provideHint(p, target) {
+        let dir = "";
+        if (p.x < target.x) dir = "➡️ Right";
+        else if (p.x > target.x) dir = "⬅️ Left";
+        else if (p.y < target.y) dir = "⬆️ Up";
+        else if (p.y > target.y) dir = "⬇️ Down";
+        
+        updateDialogue(`Missed! The next stop is at (${target.x}, ${target.y}). Go ${dir}.`);
+    }
+
+    function completeLevel() {
+        const level = levels[currentLevelIdx];
+        let title = "LEVEL CLEARED!";
+        let msg = "You reached the destination safely.";
+        let icon = level.icon || "⭐";
+
+        if (currentLevelIdx === levels.length - 1) {
+            title = "ALL FRIENDS SAFE!";
+            msg = "Arya and friends are all back at Base Camp. You are a Coordinate Master!";
+            icon = "🏆";
+            modalBtn.textContent = "PLAY AGAIN";
+        }
+
+        playVictoryMusic();
+        modalIcon.textContent = icon;
+        currentLevelIdx++;
+        showModal(title, msg);
+    }
+
+    /**
+     * Rendering
+     */
+    function loop() {
+        // Darker BG for Q3 Jungle area? We can do rect fills.
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, width, height);
+
+        // Highlight Quadrants lightly based on level
+        drawEnvironmentalBG();
+
+        drawGrid();
+        drawAxes();
+        drawDecorations(); 
+        drawConnections(); 
+        drawPlottedPoints(); 
+        
+        if(gameStarted) {
+            drawCursor();
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    function drawEnvironmentalBG() {
+        const level = levels[currentLevelIdx];
+        if(!level) return;
+
+        // Visual cue for quadrants
+        if(level.theme === "jungle") {
+            // Q3 Highlight
+            ctx.fillStyle = 'rgba(22, 163, 74, 0.1)'; // Green tint
+            ctx.fillRect(0, centerY, centerX, height/2);
+        } else if (level.theme === "friend") {
+            // Q1 Highlight
+            ctx.fillStyle = 'rgba(249, 115, 22, 0.1)'; // Orange tint
+            ctx.fillRect(centerX, 0, width/2, centerY);
+        }
+    }
+
+    function drawGrid() {
+        ctx.strokeStyle = '#334155'; 
+        ctx.lineWidth = 1;
+
+        for (let x = centerX % gridSize; x < width; x += gridSize) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+            ctx.stroke();
+        }
+        for (let y = centerY % gridSize; y < height; y += gridSize) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+            ctx.stroke();
+        }
+    }
+
+    function drawAxes() {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#94a3b8'; 
+        
+        ctx.beginPath();
+        ctx.moveTo(0, centerY);
+        ctx.lineTo(width, centerY);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(centerX, 0);
+        ctx.lineTo(centerX, height);
+        ctx.stroke();
+
+        // Axis Labels
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText("X", width - 20, centerY - 10);
+        ctx.fillText("Y", centerX + 10, 20);
+    }
+
+    function drawDecorations() {
+        // Base Camp
+        drawEmoji('🏠', 0, 0, 1.5);
+
+        const level = levels[currentLevelIdx];
+        if(!level) return;
+
+        if (level.theme === "jungle") {
+            // Decorative Trees & Stones in Q3
+            const decor = [
+                {x: -10, y: -8, t: '🌲'}, {x: -8, y: -10, t: '🌲'}, 
+                {x: -5, y: -6, t: '🪨'}, {x: -2, y: -3, t: '🌿'},
+                {x: -6, y: -2, t: '🍄'}, {x: -3, y: -8, t: '🪨'},
+                {x: -9, y: -9, t: '🚩'} // Start flag
+            ];
+            decor.forEach(d => drawEmoji(d.t, d.x, d.y, 1.0));
+        } 
+        else if (level.theme === "friend") {
+            // Friend House & Friend in Q1
+            drawEmoji('🏡', 9, 9, 1.2);
+        }
+        else if (level.theme === "lost") {
+            // Lost friend Start Q2
+            drawEmoji('🚩', -8, 6, 1.0);
+            // Obstacles causing him to turn
+            drawEmoji('🚧', -2, 5, 1.0); // Why he didn't go straight
+        }
+    }
+
+    function drawEmoji(char, gx, gy, scaleMult) {
+        const pos = gridToScreen(gx, gy);
+        ctx.font = `${gridSize * scaleMult}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillText(char, pos.x + 2, pos.y + 2);
+        
+        // Icon
+        ctx.fillStyle = '#fff'; // Fallback
+        ctx.fillText(char, pos.x, pos.y);
+    }
+
+    function drawConnections() {
+        const level = levels[currentLevelIdx];
+        if(!level) return;
+
+        // Draw connections between FOUND targets
+        const correctPoints = level.targets.filter(t => t.found);
+        
+        if (correctPoints.length < 1 && plottedPoints.length > 0) return; 
+
+        ctx.strokeStyle = level.color;
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.setLineDash([10, 5]); // Dashed path effect for "map" feel
+
+        ctx.beginPath();
+        
+        // We need to connect them in order defined in config
+        // So we iterate the config targets, and if found, add to path
+        let first = true;
+        level.targets.forEach(t => {
+            if(t.found) {
+                const p = gridToScreen(t.x, t.y);
+                if(first) {
+                    ctx.moveTo(p.x, p.y);
+                    first = false;
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+            }
+        });
+
+        ctx.stroke();
+        ctx.setLineDash([]); // Reset
+    }
+
+    function drawPlottedPoints() {
+        plottedPoints.forEach(p => {
+            const pos = gridToScreen(p.x, p.y);
+            
+            if (p.correct) {
+                ctx.fillStyle = levels[currentLevelIdx].color;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, gridSize/3, 0, Math.PI * 2);
+                ctx.fill();
+                // Inner white dot
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, gridSize/6, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // Red X
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(pos.x - 5, pos.y - 5);
+                ctx.lineTo(pos.x + 5, pos.y + 5);
+                ctx.moveTo(pos.x + 5, pos.y - 5);
+                ctx.lineTo(pos.x - 5, pos.y + 5);
+                ctx.stroke();
+            }
+        });
+    }
+
+    function drawCursor() {
+        const level = levels[currentLevelIdx];
+        const pos = gridToScreen(gridPos.x, gridPos.y);
+        // Use level specific avatar if defined (friends), else player avatar
+        const avatar = (level && level.cursor) ? level.cursor : playerAvatar;
+        
+        drawEmoji(avatar, gridPos.x, gridPos.y, 0.9);
+    }
+
+    /**
+     * UI Helpers
+     */
+    function updateDialogue(text) {
+        dialogueEl.textContent = text; 
+    }
+
+    function updateTargetHUD() {
+        const level = levels[currentLevelIdx];
+        targetListEl.innerHTML = '';
+        if(!level) return;
+        
+        // Only show the NEXT target and previous found ones
+        // Or show all but style differently?
+        // Let's show all but dim the future ones
+        
+        let foundNext = false;
+
+        level.targets.forEach(t => {
+            const li = document.createElement('li');
+            
+            if (t.found) {
+                li.className = 'text-green-600 font-bold line-through opacity-70';
+            } else if (!foundNext) {
+                // This is the immediate next target
+                li.className = 'text-amber-600 font-bold text-lg animate-pulse';
+                foundNext = true;
+            } else {
+                // Future targets
+                li.className = 'text-slate-400 opacity-50';
+            }
+            
+            li.textContent = `(${t.x}, ${t.y})`;
+            targetListEl.appendChild(li);
+        });
+    }
+
+    function showModal(title, msg) {
+        modalTitle.textContent = title;
+        modalMsg.textContent = msg;
+        modal.classList.remove('hidden');
+    }
+
+    /**
+     * Audio
+     */
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioContext();
+
+    function playTone(type) {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'success') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(600, now);
+            osc.frequency.exponentialRampToValueAtTime(1200, now + 0.1);
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        } else {
+            osc.type = 'sawtooth';
+            osc.frequency.value = 100;
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        }
+    }
+
+    function playRingtone() {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        
+        // Double ring pattern
+        [0, 0.4].forEach(offset => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.frequency.setValueAtTime(800, now + offset);
+            osc.frequency.setValueAtTime(1000, now + offset + 0.05); // Trill
+            osc.frequency.setValueAtTime(800, now + offset + 0.1);
+            
+            gain.gain.setValueAtTime(0.05, now + offset);
+            gain.gain.linearRampToValueAtTime(0, now + offset + 0.2);
+            
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.2);
+        });
+    }
+
+    function playVictoryMusic() {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50]; 
+        
+        notes.forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'square';
+            osc.frequency.value = freq;
+            
+            const start = now + i * 0.15;
+            gain.gain.setValueAtTime(0.05, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+            
+            osc.start(start);
+            osc.stop(start + 0.15);
+        });
+    }
+
+    // Run
+    window.onload = init;
+
+</script>
+</body>
+</html>
